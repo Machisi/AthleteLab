@@ -237,17 +237,16 @@ def sync():
     except ValueError: abort(400)
     # Live reads: no persistent caching of food diary or activity data.
     meal_status = 'unconnected'
-    with LOCK:
-        sessions=[]; meals=[]; warnings=[]
-        for name, fetch in [('Strava',strava_sessions),('Hevy',hevy_sessions),('FatSecret',fatsecret_meals)]:
-            try:
-                values=fetch()
-                if name=='FatSecret':
-                    meals=values; meal_status='complete' if get('fatsecret') else 'unconnected'
-                else: sessions.extend(values)
-            except (requests.RequestException, ValueError, KeyError):
-                if name=='FatSecret': meal_status='error'
-                warnings.append(name+': no se pudo actualizar. Revisa permisos y cuotas.')
+    sessions=[]; meals=[]; warnings=[]
+    for name, fetch in [('Strava',strava_sessions),('Hevy',hevy_sessions),('FatSecret',fatsecret_meals)]:
+        try:
+            values=fetch()
+            if name=='FatSecret':
+                meals=values; meal_status='complete' if get('fatsecret') else 'unconnected'
+            else: sessions.extend(values)
+        except (requests.RequestException, ValueError, KeyError):
+            if name=='FatSecret': meal_status='error'
+            warnings.append(name+': no se pudo actualizar. Revisa permisos y cuotas.')
     return jsonify(sessions=sessions,meals=meals,mealStatus=meal_status,warnings=warnings,connections={x:bool(get(x)) for x in ['strava','hevy','fatsecret']})
 
 @app.delete('/api/connections/<provider>')

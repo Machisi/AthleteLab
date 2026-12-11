@@ -40,7 +40,6 @@ extension Model {
         return (points, points.isEmpty ? nil : (temporal ? "Salud · \(source ?? "Sensor") · muestras coincidentes con el horario; no vinculadas por la app original." : "Salud · \(source ?? "Sensor") · muestras asociadas al entrenamiento."))
     }
     func activityDetail(_ session: Session) async throws -> ActivityDetail {
-        if session.id.hasPrefix("web-"), let detail = website.snapshot?.detail(for: session.id) { return detail }
         if session.id.hasPrefix("strava-") {
             let data = try await request("api/activities/strava/\(session.id.dropFirst(7))")
             return try JSONDecoder().decode(ActivityDetail.self, from: data)
@@ -75,6 +74,8 @@ private final class RouteBuffer: @unchecked Sendable {
 extension Model {
     // A night is attributed to the day on which the person wakes up.
     func readNight(for day: Date) async {
+        guard healthReadingEnabled, !Task.isCancelled, Calendar.current.isDate(day, inSameDayAs: selectedDay) else { return }
+        let revision = healthRevision
         let calendar = Calendar.current
         let morning = calendar.startOfDay(for: day)
         let start = calendar.date(byAdding: .hour, value: -6, to: morning)!
@@ -88,12 +89,16 @@ extension Model {
             }
             let sleep = values.compactMap { $0 as? HKCategorySample }.filter { [1,3,4,5].contains($0.value) }
             let source = sleep.max { $0.endDate < $1.endDate }?.sourceRevision.source.bundleIdentifier
-            let intervals = sleep.filter { $0.sourceRevision.source.bundleIdentifier == source }.map { DateInterval(start: max($0.startDate, start), end: min($0.endDate, end)) }
+            let intervals = sleep.filter { $0.sourceRevision.source.bundleIdentifier == source }.compactMap { sample -> DateInterval? in
+                let lower = max(sample.startDate, start), upper = min(sample.endDate, end)
+                guard lower < upper else { return nil }
+                return DateInterval(start: lower, end: upper)
+            }
             let hours = DashboardMath.mergedHours(intervals)
-            guard calendar.isDate(day, inSameDayAs: selectedDay) else { return }
+            guard revision == healthRevision, !Task.isCancelled, calendar.isDate(day, inSameDayAs: selectedDay) else { return }
             nightSleepHours = hours > 0 ? hours : nil; nightDate = day
         } catch {
-            guard calendar.isDate(day, inSameDayAs: selectedDay) else { return }
+            guard revision == healthRevision, !Task.isCancelled, calendar.isDate(day, inSameDayAs: selectedDay) else { return }
             nightSleepHours = nil; nightDate = day
         }
     }

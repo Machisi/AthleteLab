@@ -16,19 +16,31 @@ struct NutritionSummary: View {
             layout {
                 Card(stretch: !dynamicType.isAccessibilitySize) {
                     Text("CALORÍAS").font(.caption.bold()).foregroundStyle(.secondary)
-                    ZStack {
-                        Circle().stroke(Color(.tertiarySystemFill), lineWidth: 12)
-                        Circle().trim(from: 0, to: NutritionTotals.progress(totals.calories, toward: goalCalories) ?? 0)
-                            .stroke(LabPalette.accent, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
-                        VStack(spacing: 2) {
-                            Text(totals.calories.formatted(.number.precision(.fractionLength(0)))).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
-                            Text("kcal").font(.caption).foregroundStyle(.secondary)
-                        }.padding(12)
-                    }.aspectRatio(1, contentMode: .fit).frame(maxWidth: 100).frame(maxWidth: .infinity).padding(6)
-                    if goalCalories > 0 {
+                    if let calorieProgress = NutritionTotals.progress(totals.calories, toward: goalCalories) {
+                        ZStack {
+                            Circle().stroke(Color(.tertiarySystemFill), lineWidth: 12)
+                            Circle().trim(from: 0, to: calorieProgress)
+                                .stroke(LabPalette.accent, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
+                            VStack(spacing: 2) {
+                                Text(totals.calories.formatted(.number.precision(.fractionLength(0)))).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
+                                Text("kcal").font(.caption).foregroundStyle(.secondary)
+                            }.padding(12)
+                        }.aspectRatio(1, contentMode: .fit).frame(maxWidth: 100).frame(maxWidth: .infinity).padding(6)
                         Text("de \(goalCalories.formatted(.number.precision(.fractionLength(0)))) kcal").font(.caption).foregroundStyle(.secondary)
                         Text("\(Int(totals.calories / goalCalories * 100))% del objetivo").font(.caption2).monospacedDigit()
                     } else {
+                        Spacer(minLength: 4)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(totals.calories.formatted(.number.precision(.fractionLength(0))))
+                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .minimumScaleFactor(0.6)
+                                .lineLimit(1)
+                            Text("kcal registradas")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
                         Button("Fijar objetivo", action: editGoals).font(.caption.bold())
                     }
                 }
@@ -74,21 +86,40 @@ struct Nutrition: View {
         guard let day = m.mealsDay, Calendar.current.isDate(day, inSameDayAs: m.selectedDay) else { return [] }
         return m.meals
     }
+    private var isLoadingDay: Bool {
+        let hasDiary = m.mealsDay.map { Calendar.current.isDate($0, inSameDayAs: m.selectedDay) } ?? false
+        return !hasDiary && m.nutritionError == nil && (m.nutritionBusy || m.connections["fatsecret"] == true)
+    }
+
     var body: some View {
         ScrollView { VStack(spacing: 16) {
-            WeekStrip(selection: $m.selectedDay, marked: Set(m.plan.map { Calendar.current.startOfDay(for: $0.date) }))
+            WeekStrip(selection: $m.selectedDay, marked: m.planDays)
             NutritionSummary(meals: meals) { goals = true }
+                .redacted(reason: isLoadingDay ? .placeholder : [])
+                .allowsHitTesting(!isLoadingDay)
+                .accessibilityHidden(isLoadingDay)
             Text("Comidas de \(m.selectedDay.formatted(date: .abbreviated, time: .omitted))").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
             if let error = m.nutritionError { Text(error).font(.footnote).foregroundStyle(.secondary) }
-            if m.nutritionBusy && meals.isEmpty { ProgressView("Consultando diario…").padding() }
-            ForEach(MealCategory.allCases) { category in
-                MealGroupCard(category: category, meals: meals.filter { $0.category == category })
+            if isLoadingDay {
+                ProgressView("Consultando diario…").padding()
+            } else {
+                ForEach(MealCategory.allCases) { category in
+                    MealGroupCard(category: category, meals: meals.filter { $0.category == category })
+                }
+                if m.connections["fatsecret"] != true && meals.isEmpty {
+                    Button("Configurar FatSecret", action: openSettings).buttonStyle(LabActionStyle())
+                }
             }
-            if m.connections["fatsecret"] != true && meals.isEmpty {
-                Button("Configurar FatSecret", action: openSettings).buttonStyle(LabActionStyle())
+        }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 28) }
+        .background(LabPalette.canvas)
+        .refreshable { await m.refreshNutrition() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { goals = true } label: { Image(systemName: "target") }
+                    .accessibilityLabel("Objetivos de nutrición")
             }
-        }.padding(16).padding(.bottom, 12) }.background(LabPalette.canvas).refreshable { await m.refreshNutrition() }
-        .toolbar { Button("Objetivos") { goals = true }.buttonStyle(LabActionStyle(prominent: false)) }.sheet(isPresented: $goals) { NutritionGoals() }
+        }
+        .sheet(isPresented: $goals) { NutritionGoals() }
     }
 }
 struct MealGroupCard: View {

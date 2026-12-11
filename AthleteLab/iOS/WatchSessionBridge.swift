@@ -1,8 +1,5 @@
-import SwiftUI
-import Charts
+import Foundation
 import HealthKit
-import AuthenticationServices
-import Security
 
 extension Model: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
@@ -11,6 +8,6 @@ extension Model: HKWorkoutSessionDelegate {
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) { Task { @MainActor in message = error.localizedDescription } }
     nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
         guard let last = data.last, let value = try? JSONDecoder().decode(Double.self, from: last) else { return }
-        Task { @MainActor in liveHeart = value }
+        Task { @MainActor in if healthReadingEnabled, mirrored === workoutSession { liveHeart = value } }
     }
 }
