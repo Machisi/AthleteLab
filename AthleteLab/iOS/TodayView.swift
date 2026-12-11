@@ -49,7 +49,7 @@ struct Today: View {
             VStack(alignment: .leading, spacing: 20) {
                 WeekStrip(selection: $m.selectedDay, marked: m.planDays)
 
-                let ringLayout = dynamicType.isAccessibilitySize
+                let ringLayout = dynamicType >= .xxxLarge
                     ? AnyLayout(VStackLayout(spacing: 12))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
 
@@ -139,7 +139,7 @@ struct Today: View {
                             .font(.caption.bold())
                             .foregroundStyle(.secondary)
                         Text("\(Int(food.reduce(0) { $0 + $1.calories })) kcal")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
                             .monospacedDigit()
                         Text("Comidas registradas el \(m.selectedDay.formatted(.dateTime.day().month()))")
                             .font(.caption)

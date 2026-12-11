@@ -154,4 +154,26 @@ final class AthleteLabCoreTests: XCTestCase {
         XCTAssertEqual(HeartPoint.nearest(in: samples, to: 13)?.bpm, 118)
         XCTAssertEqual(HeartPoint.nearest(in: samples, to: 40)?.bpm, 112)
     }
+
+    func testMetricReadingTimeFormatting() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        let now = ISO8601DateFormatter().date(from: "2026-11-14T15:00:00Z")!
+        let earlierToday = ISO8601DateFormatter().date(from: "2026-11-14T08:30:00Z")!
+        let yesterday = ISO8601DateFormatter().date(from: "2026-11-13T07:15:00Z")!
+        let fiveDaysAgo = ISO8601DateFormatter().date(from: "2026-11-09T09:00:00Z")!
+
+        XCTAssertTrue(MetricReadingTime.recordedAt(earlierToday).formatted(relativeTo: now, calendar: calendar).hasPrefix("Hoy · "))
+        XCTAssertTrue(MetricReadingTime.recordedAt(yesterday).formatted(relativeTo: now, calendar: calendar).hasPrefix("Ayer · "))
+        let olderLabel = MetricReadingTime.recordedAt(fiveDaysAgo).formatted(relativeTo: now, calendar: calendar)
+        XCTAssertFalse(olderLabel.hasPrefix("Hoy"))
+        XCTAssertFalse(olderLabel.hasPrefix("Ayer"))
+
+        let sleepInterval = MetricReadingTime.interval(
+            start: now.addingTimeInterval(-86400),
+            end: now,
+            label: "Últimas 24 h"
+        )
+        XCTAssertEqual(sleepInterval.formatted(relativeTo: now, calendar: calendar), "Últimas 24 h")
+    }
 }

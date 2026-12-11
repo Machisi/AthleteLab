@@ -3,32 +3,54 @@ import Charts
 
 struct Recovery: View {
     @EnvironmentObject var m: Model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var showingGuide = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Card {
-                    Label("CONSTRUYENDO TU REFERENCIA", systemImage: "waveform.path.ecg")
-                        .font(.caption.bold())
-                        .foregroundStyle(LabPalette.accent)
-                    Text("Escucha tu evolución.")
-                        .font(.title.bold())
-                    Text("Tus mediciones reales aparecen aquí. Una puntuación de recuperación necesita historial suficiente y un modelo validado.")
+                if m.metrics.isEmpty {
+                    Card {
+                        Label(
+                            m.healthReadingEnabled ? "Sin mediciones recientes" : "Salud de Apple sin conectar",
+                            systemImage: "waveform.path.ecg"
+                        )
+                        .font(.headline)
+                        Text(
+                            m.healthReadingEnabled
+                                ? "Aún no hay lecturas de sueño, pulso en reposo, VFC, peso o VO₂ máx. en los últimos 30 días."
+                                : "Activa Salud de Apple desde Ajustes para consultar aquí tus mediciones más recientes y la fecha de cada lectura."
+                        )
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    }
+                } else {
+                    MetricGrid()
                 }
-
-                MetricGrid()
 
                 if m.weights.count >= 2 {
                     WeightTrendCard(points: m.weights)
                 }
 
                 Card {
-                    Text("Qué estás viendo")
-                        .font(.headline)
-                    Text("Últimas mediciones disponibles en los últimos 30 días. El sueño corresponde a las últimas 24 horas. No son lecturas continuas ni un diagnóstico.")
+                    DisclosureGroup(
+                        isExpanded: $showingGuide.animation(reduceMotion ? nil : .easeInOut(duration: 0.22))
+                    ) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Cada tarjeta muestra la última lectura disponible en los últimos 30 días junto con su fecha.")
+                            Text("El sueño mostrado aquí suma las últimas 24 horas y puede diferir del sueño nocturno de la fecha seleccionada en «Hoy».")
+                            Text("Tus mediciones reales se presentan tal como llegan de Salud; no son lecturas continuas ni un diagnóstico médico.")
+                        }
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .padding(.top, 10)
+                    } label: {
+                        Label("Cómo leer estos datos", systemImage: "info.circle")
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .frame(minHeight: 36, alignment: .leading)
+                    }
+                    .tint(.secondary)
                 }
             }
             .padding(16)

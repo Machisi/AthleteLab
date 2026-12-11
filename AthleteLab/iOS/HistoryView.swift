@@ -25,6 +25,22 @@ struct History: View {
         }
     }
 
+    private var chartSessions: [Session] {
+        Array(filteredSessions.prefix(14))
+    }
+
+    private var chartSports: [String] {
+        let knownOrder = SportKind.allCases.map(\.rawValue)
+        let present = Set(chartSessions.map(\.sport))
+        let extra = present.subtracting(knownOrder).sorted()
+        return knownOrder.filter { present.contains($0) } + extra
+    }
+
+    private var chartScopeSubtitle: String {
+        let count = chartSessions.count
+        return count == 1 ? "Última sesión" : "Últimas \(count) sesiones"
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -42,7 +58,10 @@ struct History: View {
                                 filterChip(title: sport, value: sport)
                             }
                         }
+                        .padding(.vertical, 2)
                     }
+                    .contentMargins(.horizontal, 16, for: .scrollContent)
+                    .padding(.horizontal, -16)
 
                     if filteredSessions.isEmpty {
                         ContentUnavailableView(
@@ -51,17 +70,29 @@ struct History: View {
                             description: Text("No hay actividades que coincidan con el filtro actual.")
                         )
                     } else {
+                        let sports = chartSports
                         Card {
-                            Text("Últimas sesiones")
-                                .font(.headline)
-                            Chart(filteredSessions.prefix(14)) { session in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Minutos por día")
+                                    .font(.headline)
+                                Text(chartScopeSubtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Chart(chartSessions) { session in
                                 BarMark(
                                     x: .value("Fecha", session.date, unit: .day),
                                     y: .value("Minutos", session.minutes)
                                 )
                                 .foregroundStyle(by: .value("Deporte", session.sport))
+                                .cornerRadius(4)
                             }
+                            .chartForegroundStyleScale(
+                                domain: sports,
+                                range: sports.map { LabPalette.sport($0) }
+                            )
                             .frame(height: 180)
+                            .accessibilityLabel("Gráfica de minutos por día, \(chartScopeSubtitle)")
                         }
 
                         ForEach(filteredSessions) { session in
@@ -85,18 +116,42 @@ struct History: View {
 
     private func filterChip(title: String, value: String?) -> some View {
         let active = selectedSport == value
+        let sportColor = value.map { LabPalette.sport($0) }
+        let borderColor: Color = active
+            ? (sportColor ?? Color.primary.opacity(0.45))
+            : LabPalette.outline
+        let fillColor: Color = active
+            ? (sportColor?.opacity(0.16) ?? Color.primary.opacity(0.12))
+            : LabPalette.surface
+
         return Button {
             selectedSport = value
         } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .foregroundStyle(active ? LabPalette.ink : .primary)
-                .background(active ? LabPalette.coral : LabPalette.surface, in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(LabPalette.outline)
+            HStack(spacing: 6) {
+                if let sportColor {
+                    Circle()
+                        .fill(sportColor)
+                        .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
                 }
+                Text(title)
+                    .font(.subheadline.weight(active ? .semibold : .medium))
+                    .foregroundStyle(.primary)
+                if active {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(sportColor ?? .primary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(fillColor, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(borderColor, lineWidth: active ? 1.5 : 1)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])

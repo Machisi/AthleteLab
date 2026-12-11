@@ -264,11 +264,18 @@ import Security
             ]
             for (id, type, unit, label, symbol) in metricSpecs {
                 if let sample = try await samples(HKObjectType.quantityType(forIdentifier: type)!, since: start, limit: 1).first as? HKQuantitySample {
-                    updatedMetrics.append(Metric(id: id, value: sample.quantity.doubleValue(for: unit), unit: label, symbol: symbol))
+                    updatedMetrics.append(Metric(
+                        id: id,
+                        value: sample.quantity.doubleValue(for: unit),
+                        unit: label,
+                        symbol: symbol,
+                        readingTime: .recordedAt(sample.startDate)
+                    ))
                 }
             }
 
-            let sleepStart = Calendar.current.date(byAdding: .hour, value: -24, to: .now)!
+            let sleepEnd = Date.now
+            let sleepStart = Calendar.current.date(byAdding: .hour, value: -24, to: sleepEnd)!
             let sleep = try await samples(HKObjectType.categoryType(forIdentifier: .sleepAnalysis)!, since: sleepStart)
             // Select one source and merge overlaps; never sum overlapping Watch/Sleep Cycle records.
             let asleep = sleep.compactMap { $0 as? HKCategorySample }.filter { [1, 3, 4, 5].contains($0.value) }
@@ -277,12 +284,18 @@ import Security
                     .filter { $0.sourceRevision.source.bundleIdentifier == source }
                     .compactMap { sample -> DateInterval? in
                         let lower = max(sample.startDate, sleepStart)
-                        let upper = min(sample.endDate, Date.now)
+                        let upper = min(sample.endDate, sleepEnd)
                         return lower < upper ? DateInterval(start: lower, end: upper) : nil
                     }
                 let totalHours = DashboardMath.mergedHours(intervals)
                 if totalHours > 0 {
-                    updatedMetrics.insert(Metric(id: "Sueño · 24 h", value: totalHours, unit: "h", symbol: "bed.double.fill"), at: 0)
+                    updatedMetrics.insert(Metric(
+                        id: "Sueño",
+                        value: totalHours,
+                        unit: "h",
+                        symbol: "bed.double.fill",
+                        readingTime: .interval(start: sleepStart, end: sleepEnd, label: "Últimas 24 h")
+                    ), at: 0)
                 }
             }
 

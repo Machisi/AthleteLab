@@ -241,11 +241,33 @@ struct NutritionResponse: Codable {
     var error: String?
 }
 
-struct Metric: Identifiable {
+enum MetricReadingTime: Equatable {
+    case recordedAt(Date)
+    case interval(start: Date, end: Date, label: String)
+
+    func formatted(relativeTo now: Date = .now, calendar: Calendar = .current) -> String {
+        switch self {
+        case .recordedAt(let date):
+            if calendar.isDate(date, inSameDayAs: now) {
+                return "Hoy · " + date.formatted(.dateTime.hour().minute())
+            }
+            if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+               calendar.isDate(date, inSameDayAs: yesterday) {
+                return "Ayer · " + date.formatted(.dateTime.hour().minute())
+            }
+            return date.formatted(.dateTime.day().month(.abbreviated))
+        case .interval(_, _, let label):
+            return label
+        }
+    }
+}
+
+struct Metric: Identifiable, Equatable {
     var id: String
     var value: Double
     var unit: String
     var symbol: String
+    var readingTime: MetricReadingTime? = nil
 }
 
 struct RemoteData: Codable {

@@ -69,7 +69,47 @@ struct Card<Content: View>: View {
 }
 struct MetricGrid: View {
     @EnvironmentObject var m: Model
-    var body: some View { LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) { ForEach(m.metrics) { x in Card { Label(x.id, systemImage: x.symbol).font(.caption).foregroundStyle(.secondary); Text(x.value.formatted(.number.precision(.fractionLength(1)))).font(.title.bold()); Text(x.unit).font(.caption).foregroundStyle(.secondary) } } } }
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
+    private var columns: [GridItem] {
+        dynamicType >= .xxxLarge
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    }
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(m.metrics) { metric in
+                Card(stretch: true) {
+                    Label(metric.id, systemImage: metric.symbol)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(metric.value.formatted(.number.precision(.fractionLength(1))))
+                            .font(.system(.title, design: .rounded, weight: .bold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Text(metric.unit)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    if let readingTime = metric.readingTime {
+                        Spacer(minLength: 0)
+                        Text(readingTime.formatted())
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
 }
 struct SessionRow: View {
     var session: Session
@@ -114,8 +154,12 @@ struct SummaryRingCard: View {
     let progress: Double?
     let color: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @ScaledMetric(relativeTo: .subheadline) private var badgeSize: CGFloat = 28
     let subtitle: String
     let symbol: String
+
+    private var isStacked: Bool { dynamicType >= .xxxLarge }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -123,7 +167,7 @@ struct SummaryRingCard: View {
                 Image(systemName: symbol)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(color)
-                    .frame(width: 28, height: 28)
+                    .frame(width: min(badgeSize, 40), height: min(badgeSize, 40))
                     .background(color.opacity(0.13), in: Circle())
                     .accessibilityHidden(true)
                 Text(title)
@@ -136,14 +180,14 @@ struct SummaryRingCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     .monospacedDigit()
-                    .minimumScaleFactor(0.55)
+                    .minimumScaleFactor(isStacked ? 0.85 : 0.72)
                     .lineLimit(1)
                 Text(unit)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(isStacked ? 2 : 1)
             }
 
             Spacer(minLength: 0)
